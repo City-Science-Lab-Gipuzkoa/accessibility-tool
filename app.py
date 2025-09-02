@@ -1133,6 +1133,45 @@ def main():
             ),
 
             info,
+
+            #Aqui esta el pop up             
+                        
+            html.Div(
+                id="building-popup",
+                children=[
+                    html.Button("✖", id="close-popup", style={
+                        "position": "absolute",
+                        "top": "5px",
+                        "right": "8px",
+                        "background": "transparent",
+                        "border": "none",
+                        "fontSize": "18px",
+                        "cursor": "pointer",
+                        "zIndex": "2100"
+                    }),
+                    html.Div(id="popup-content", children="")
+                ],
+                style={
+                    "position": "fixed",
+                    "top": "50%",
+                    "left": "50%",
+                    "transform": "translate(-50%, -50%)",
+                    "zIndex": "2000",
+                    "backgroundColor": "white",
+                    "border": "1px solid #ccc",
+                    "borderRadius": "5px",
+                    "padding": "10px",
+                    "width": "220px",
+                    "height": "80px",
+                    "resize": "both",
+                    "overflow": "auto",
+                    "display": "none",  # Oculto por defecto
+                    "boxShadow": "0 4px 8px rgba(0,0,0,0.2)",
+                },
+            ),
+             
+            
+
             dcc.Store(id="selected-pois", data=[]),
             dcc.Interval(id='interval', interval=1000),
             html.Div(
@@ -1159,6 +1198,96 @@ def main():
         # Use the feature and selected_pois data in your function
         return get_info(feature, selected_pois, transport_mode)
 
+
+     
+    
+        # ...existing code...
+    import plotly.graph_objs as go
+    
+    @app.callback(
+        Output("building-popup", "style"),
+        Output("popup-content", "children"),
+        [Input("geojson-layer", "clickData"),
+         Input("close-popup", "n_clicks")],
+        prevent_initial_call=True
+    )
+    def show_building_popup(clickData, close_click):
+        import dash
+        ctx = dash.callback_context
+        style = {
+            "position": "fixed",
+            "top": "50%",
+            "left": "50%",
+            "transform": "translate(-50%, -50%)",
+            "zIndex": "2000",
+            "backgroundColor": "white",
+            "border": "1px solid #ccc",
+            "borderRadius": "5px",
+            "padding": "10px",
+            "width": "400px",
+            "height": "auto",
+            "resize": "both",
+            "overflow": "auto",
+            "boxShadow": "0 4px 8px rgba(0,0,0,0.2)",
+            "display": "block",
+        }
+        # Si se hace click en la X, ocultar
+        if ctx.triggered and ctx.triggered[0]['prop_id'] == "close-popup.n_clicks":
+            style["display"] = "none"
+            return style, ""
+        # Si se selecciona edificio, mostrar análisis
+        if clickData is not None and "properties" in clickData:
+            ref = clickData["properties"].get("Referencia", None)
+            # Busca la fila del edificio en TIME_DATA
+            row = TIME_DATA[TIME_DATA["Referencia"] == str(ref)]
+            if not row.empty:
+                # Extrae las columnas de amenities (las que terminan en "_walk")
+                amenity_cols = [col for col in row.columns if col.endswith("_walk")]
+                amenity_times = []
+                for col in amenity_cols:
+                    time = row[col].iloc[0]
+                    if time not in ["", None, "N/A"]:
+                        try:
+                            time_val = float(time)
+                        except:
+                            continue
+                        amenity_label = layer_labels.get(col.replace("_walk", ""), col.replace("_walk", "").capitalize())
+                        amenity_times.append((amenity_label, time_val))
+                # Ordena por tiempo (más cercano primero)
+                amenity_times = sorted(amenity_times, key=lambda x: x[1])
+                top_amenities = amenity_times[:7]  # Top 7 amenities
+                if top_amenities:
+                    labels = [a[0] for a in top_amenities]
+                    times = [a[1] for a in top_amenities]
+                    fig = go.Figure(go.Bar(
+                        x=times,
+                        y=labels,
+                        orientation='h',
+                        marker=dict(color='rgba(56, 180, 139, 0.8)'),
+                    ))
+                    fig.update_layout(
+                        title="Top amenities near this building (minutes walk)",
+                        xaxis_title="Minutes",
+                        yaxis_title="Amenity",
+                        margin=dict(l=80, r=20, t=40, b=40),
+                        height=350,
+                        template="plotly_white"
+                    )
+                    content = html.Div([
+                        dcc.Graph(figure=fig, config={"displayModeBar": False}),
+                        html.Div(f"Referencia: {ref}", style={"marginTop": "10px", "fontSize": "14px", "color": "#888"})
+                    ])
+                else:
+                    content = html.Div("No amenities found near this building.")
+            else:
+                content = html.Div("No amenities found near this building.")
+            return style, content
+        else:
+            style["display"] = "none"
+            return style, ""
+    # ...existing code...
+    
+     
 
     @app.callback(
     [
